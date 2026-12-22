@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellar Bot Go</title>
+<style>
+  :root {
+    --bg: #0e1117; --panel: #161b24; --panel2: #1c2330; --border: #2a3342;
+    --text: #e6edf3; --muted: #8b98a9; --accent: #4f8cff; --accent2: #3a6fd8;
+    --ok: #3fb950; --warn: #d29922; --err: #f85149; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .app { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .3px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.on { color: var(--ok); border-color: #245c33; }
+  .spacer { flex: 1; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 14px; margin: 0 0 12px; color: var(--text); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+  .field.grow { flex: 1; min-width: 200px; }
+  label { font-size: 12px; color: var(--muted); }
+  input, select { background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 8px 10px; font: inherit; outline: none; }
+  input:focus, select:focus { border-color: var(--accent); }
+  input[type=checkbox] { width: 16px; height: 16px; padding: 0; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 7px; padding: 9px 14px; font: inherit; cursor: pointer; transition: .15s; }
+  button:hover { background: var(--accent2); }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.ghost:hover { border-color: var(--accent); }
+  button.danger { background: #8b2e2e; }
+  button.danger:hover { background: #a93a3a; }
+  button.small { padding: 4px 8px; font-size: 12px; border-radius: 6px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .actions button { padding: 11px 18px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  tr:last-child td { border-bottom: 0; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  .dot.online { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .dot.connecting { background: var(--warn); }
+  .dot.error { background: var(--err); }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .chat { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 18px; }
+  .log { height: 150px; overflow: auto; background: #0b0f15; border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #9fb0c3; white-space: pre-wrap; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal.show { display: flex; }
+  .modal-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 560px; padding: 18px; max-height: 90vh; overflow: auto; box-shadow: 0 18px 60px rgba(0,0,0,.5); }
+  .modal-box h3 { margin: 0 0 14px; font-size: 16px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .preview { margin-top: 8px; max-height: 110px; overflow: auto; background: #0b0f15; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #9fb0c3; white-space: pre-wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Stellar Bot Go</h1>
+    <span class="badge" id="modeBadge">本地</span>
+    <span class="badge" id="remoteBadge">未连接控制器</span>
+    <div class="spacer"></div>
+    <button class="ghost small" onclick="refresh()">刷新</button>
+  </header>
+
+  <div class="actions">
+    <button onclick="openJoin()">假人进服</button>
+    <button onclick="openStress()">假人压测</button>
+    <button class="ghost" onclick="sendBroadcast()">全体发命令</button>
+    <button class="danger" onclick="removeAll()">全部断开</button>
+  </div>
+
+  <div class="card">
+    <h2>服务器与登录</h2>
+    <div class="row">
+      <div class="field grow"><label>服务器地址</label><input id="host" placeholder="43.248.185.101" value="43.248.185.101"></div>
+      <div class="field" style="width:100px"><label>端口</label><input id="port" type="number" value="25555"></div>
+      <div class="field"><label>认证方式</label>
+        <select id="authMode" onchange="toggleLS()">
+          <option value="offline">离线</option>
+          <option value="littleskin">LittleSkin 外置登录</option>
+        </select>
+      </div>
+      <div class="field grow ls-only hidden"><label>LittleSkin 账号（邮箱）</label><input id="lsAccount" placeholder="LittleSkin 邮箱"></div>
+      <div class="field ls-only hidden"><label>LittleSkin 密码</label><input id="lsPassword" type="password" placeholder="LittleSkin 密码"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div class="field grow"><label>进服登录密码（自动 /login）</label><input id="password" placeholder="服务器 /login 密码，可留空"></div>
+      <div class="field"><label>自动注册</label><label style="display:flex;align-items:center;gap:6px;color:var(--text)"><input id="register" type="checkbox"> 先进 /register</label></div>
+      <div class="field" style="width:110px"><label>并发连接</label><input id="concurrency" type="number" value="12" min="1" max="300"></div>
+      <div class="field" style="width:120px"><label>间隔 (ms)</label><input id="delayMs" type="number" value="250" min="0"></div>
+    </div>
+    <div class="hint">LittleSkin 每个账号只能进一个角色；批量/压测请用离线模式，或给每个假人单独配置 LittleSkin 账号。</div>
+  </div>
+
+  <div class="card">
+    <h2>服务器控制（远程 Linux 控制器）</h2>
+    <div class="row">
+      <div class="field grow"><label>控制器地址</label><input id="remoteUrl" placeholder="http://1.2.3.4:8080"></div>
+      <div class="field"><label>Token</label><input id="remoteToken" type="password" placeholder="控制器 Token"></div>
+      <button onclick="connectRemote()">连接</button>
+      <button class="ghost" onclick="disconnectRemote()">断开</button>
+    </div>
+    <div class="hint">连接后，上面的进服/压测/断开操作都会发到远程 Linux 控制器，假人跑在控制器上，占用低。</div>
+  </div>
+
+  <div class="card">
+    <h2>假人列表 <span class="mono" id="botCount"></span></h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>名字</th><th>状态</th><th>位置</th><th>最近聊天</th><th style="width:150px">操作</th></tr></thead>
+        <tbody id="botRows"><tr><td colspan="5" class="empty">还没有假人</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>日志</h2>
+    <div class="log" id="logBox"></div>
+  </div>
+</div>
+
+<div class="modal" id="joinModal">
+  <div class="modal-box">
+    <h3>假人进服</h3>
+    <div class="grid2">
+      <div class="field"><label>假人名字</label><input id="joinName" placeholder="例如 bot"></div>
+      <div class="field"><label>进入数量</label><input id="joinCount" type="number" value="1" min="1" max="300"></div>
+    </div>
+    <div class="field" style="margin-top:10px"><label>编号起始（数量 &gt; 1 时，名字自动加编号）</label><input id="joinStart" type="number" value="1" min="0"></div>
+    <div class="preview" id="joinPreview"></div>
+    <div class="hint">数量为 1 时直接用上面的名字；数量大于 1 时生成 名字+编号（如 bot1、bot2…）。</div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('joinModal')">取消</button>
+      <button onclick="submitJoin()">加入服务器</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="stressModal">
+  <div class="modal-box">
+    <h3>假人压测</h3>
+    <div class="grid2">
+      <div class="field"><label>名字模板</label><input id="stressTemplate" value="bot{n}" placeholder="bot{n} 或 bot"></div>
+      <div class="field"><label>进入数量（0 = 区间全要）</label><input id="stressCount" type="number" value="20" min="0" max="300"></div>
+      <div class="field"><label>起始编号</label><input id="stressStart" type="number" value="1" min="0"></div>
+      <div class="field"><label>结束编号</label><input id="stressEnd" type="number" value="20" min="0"></div>
+    </div>
+    <div class="hint">模板里的 {n} 会替换成编号；不写 {n} 时编号直接拼在名字后面。数量填 0 表示用完整区间。</div>
+    <div class="preview" id="stressPreview"></div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('stressModal')">取消</button>
+      <button onclick="submitStress()">开始压测</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = { bots: [], remoteConnected: false, remoteUrl: '', mode: 'desktop' };
+
+function log(msg) {
+  const box = $('logBox');
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  box.textContent += `[${t}] ${msg}\n`;
+  box.scrollTop = box.scrollHeight;
+}
+
+function toggleLS() {
+  const show = $('authMode').value === 'littleskin';
+  document.querySelectorAll('.ls-only').forEach(el => el.classList.toggle('hidden', !show));
+}
+
+function endpoint(path) {
+  return state.remoteConnected ? '/api/remote' + path : '/api' + path;
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? { method: 'GET' } : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  };
+  const res = await fetch(endpoint(path), opts);
+  let data;
+  try { data = await res.json(); } catch { data = { ok: false, error: 'HTTP ' + res.status }; }
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || ('HTTP ' + res.status));
+  }
+  return data;
+}
+
+function getConfig() {
+  return {
+    host: $('host').value.trim(),
+    port: parseInt($('port').value || '25565', 10),
+    authMode: $('authMode').value,
+    lsAccount: $('lsAccount').value.trim(),
+    lsPassword: $('lsPassword').value,
+    password: $('password').value,
+    register: $('register').checked,
+    concurrency: parseInt($('concurrency').value || '12', 10),
+    delayMs: parseInt($('delayMs').value || '250', 10),
+  };
+}
+
+async function refresh() {
+  try {
+    const st = await (await fetch('/api/status')).json();
+    state.mode = st.mode || 'desktop';
+    state.remoteConnected = !!(st.remote && st.remote.connected);
+    state.remoteUrl = (st.remote && st.remote.url) || '';
+    $('modeBadge').textContent = state.mode === 'server' ? '服务器控制器' : '本地';
+    $('modeBadge').classList.toggle('on', true);
+    $('remoteBadge').textContent = state.remoteConnected ? ('已连接: ' + state.remoteUrl) : '未连接控制器';
+    $('remoteBadge').classList.toggle('on', state.remoteConnected);
+    if (state.remoteConnected) {
+      const remote = await api('/status');
+      state.bots = remote.bots || [];
+    } else {
+      state.bots = st.bots || [];
+    }
+    renderBots();
+  } catch (e) {
+    log('刷新失败: ' + e.message);
+  }
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderBots() {
+  const rows = $('botRows');
+  $('botCount').textContent = state.bots.length ? `(${state.bots.length})` : '';
+  if (!state.bots.length) {
+    rows.innerHTML = '<tr><td colspan="5" class="empty">还没有假人</td></tr>';
+    return;
+  }
+  rows.innerHTML = state.bots.map(b => {
+    const st = b.status || 'offline';
+    const cls = st === 'online' ? 'online' : (st === 'connecting' ? 'connecting' : (st === 'error' ? 'error' : ''));
+    const pos = b.pos ? `${b.pos.x.toFixed(1)}, ${b.pos.y.toFixed(1)}, ${b.pos.z.toFixed(1)}` : '-';
+    const title = b.error ? esc(b.error) : '';
+    return `<tr>
+      <td><b>${esc(b.name)}</b><div class="mono">${esc(b.authMode || '')}</div></td>
+      <td title="${title}"><span class="dot ${cls}"></span>${esc(st)}</td>
+      <td class="mono">${esc(pos)}</td>
+      <td class="chat" title="${esc(b.lastChat || '')}">${esc(b.lastChat || '')}</td>
+      <td>
+        <button class="small ghost" onclick="sendCmd('${esc(b.name)}')">命令</button>
+        <button class="small danger" onclick="removeBot('${esc(b.name)}')">断开</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openModal(id) { $(id).classList.add('show'); }
+function closeModal(id) { $(id).classList.remove('show'); }
+
+function openJoin() {
+  $('joinName').value = '';
+  $('joinCount').value = 1;
+  $('joinStart').value = 1;
+  updateJoinPreview();
+  openModal('joinModal');
+}
+
+function joinNames() {
+  const name = $('joinName').value.trim();
+  const count = Math.max(1, parseInt($('joinCount').value || '1', 10));
+  const start = parseInt($('joinStart').value || '1', 10);
+  if (!name) return [];
+  if (count === 1) return [name];
+  const out = [];
+  for (let i = 0; i < count; i++) out.push(name + (start + i));
+  return out;
+}
+
+function updateJoinPreview() {
+  const names = joinNames();
+  $('joinPreview').textContent = names.length ? ('将生成 ' + names.length + ' 个假人:\n' + names.join(', ')) : '请输入假人名字';
+}
+
+async function submitJoin() {
+  const names = joinNames();
+  if (!names.length) { alert('请输入假人名字'); return; }
+  const cfg = getConfig();
+  try {
+    const r = await api('/bots/add', { ...cfg, names });
+    log(`已添加 ${r.count} 个假人: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ' …' : ''}`);
+    closeModal('joinModal');
+    refresh();
+  } catch (e) {
+    log('进服失败: ' + e.message);
+    alert(e.message);
+  }
+}
+
+function openStress() {
+  $('stressTemplate').value = 'bot{n}';
+  $('stressCount').value = 20;
+  $('stressStart').value = 1;
+  $('stressEnd').value = 20;
+  updateStressPreview();
+  openModal('stressModal');
+}
+
+function stressNames() {
+  const template = $('stressTemplate').value.trim() || 'bot{n}';
+  let start = parseInt($('stressStart').value || '1', 10);
+  let end = parseInt($('stressEnd').value || '20', 10);
+  let count = parseInt($('stressCount').value || '0', 10);
+  if (end < start) end = start;
+  if (count <= 0) count = end - start + 1;
+  count = Math.min(count, end - start + 1, 300);
+  const hasN = template.includes('{n}');
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const n = start + i;
+    out.push(hasN ? template.split('{n}').join(n) : template + n);
+  }
+  return out;
+}
+
+function updateStressPreview() {
+  const names = stressNames();
+  $('stressPreview').textContent = names.length ? ('将生成 ' + names.length + ' 个假人:\n' + names.join(', ')) : '列表为空';
+}
+
+async function submitStress() {
+  const cfg = getConfig();
+  const template = $('stressTemplate').value.trim() || 'bot{n}';
+  const start = parseInt($('stressStart').value || '1', 10);
+  const end = parseInt($('stressEnd').value || '20', 10);
+  const count = parseInt($('stressCount').value || '0', 10);
+  try {
+    const r = await api('/bots/bulk', { ...cfg, template, start, end, count });
+    log(`压测开始: 共 ${r.count} 个假人 (${(r.names || []).slice(0, 8).join(', ')}${r.count > 8 ? ' …' : ''})`);
+    closeModal('stressModal');
+    refresh();
+  } catch (e) {
+    log('压测失败: ' + e.message);
+    alert(e.message);
+  }
+}
+
+async function removeBot(name) {
+  try {
+    await api('/bots/remove', { name });
+    log('已断开 ' + name);
+    refresh();
+  } catch (e) { log('断开失败: ' + e.message); }
+}
+
+async function removeAll() {
+  if (!confirm('确定断开所有假人？')) return;
+  try {
+    const r = await api('/bots/removeAll', {});
+    log(`已断开 ${r.removed} 个假人`);
+    refresh();
+  } catch (e) { log('全部断开失败: ' + e.message); }
+}
+
+async function sendCmd(name) {
+  const text = prompt(`给 ${name} 发送命令或聊天（/ 开头是命令）:`);
+  if (!text) return;
+  try {
+    await api('/bots/command', { name, text });
+    log(`→ ${name}: ${text}`);
+  } catch (e) { log('发送失败: ' + e.message); }
+}
+
+async function sendBroadcast() {
+  const text = prompt('给所有假人发送命令或聊天（/ 开头是命令）:');
+  if (!text) return;
+  try {
+    const r = await api('/bots/command', { all: true, text });
+    log(`广播 → ${r.sent} 个假人: ${text}`);
+  } catch (e) { log('广播失败: ' + e.message); }
+}
+
+async function connectRemote() {
+  const url = $('remoteUrl').value.trim();
+  const token = $('remoteToken').value;
+  if (!url) { alert('请填写控制器地址'); return; }
+  try {
+    const r = await api('/remote/connect', { url, token });
+    log('已连接远程控制器: ' + url);
+    await refresh();
+  } catch (e) {
+    log('连接控制器失败: ' + e.message);
+    alert(e.message);
+  }
+}
+
+async function disconnectRemote() {
+  try {
+    await api('/remote/disconnect', {});
+    log('已断开远程控制器');
+    await refresh();
+  } catch (e) { log('断开控制器失败: ' + e.message); }
+}
+
+['joinName', 'joinCount', 'joinStart'].forEach(id => $(id).addEventListener('input', updateJoinPreview));
+['stressTemplate', 'stressStart', 'stressEnd', 'stressCount'].forEach(id => $(id).addEventListener('input', updateStressPreview));
+
+log('Stellar Bot Go 已启动');
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
