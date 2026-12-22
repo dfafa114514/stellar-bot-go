@@ -164,6 +164,20 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let state = { bots: [], remoteConnected: false, remoteUrl: '', mode: 'desktop' };
+let token = localStorage.getItem('stellar_token') || '';
+
+function authHeaders() {
+  return token ? { 'Authorization': 'Bearer ' + token } : {};
+}
+
+function askToken() {
+  const t = prompt('需要 Token（服务器控制器模式）:', token);
+  if (t !== null) {
+    token = t.trim();
+    localStorage.setItem('stellar_token', token);
+    refresh();
+  }
+}
 
 function log(msg) {
   const box = $('logBox');
@@ -182,12 +196,20 @@ function endpoint(path) {
 }
 
 async function api(path, body) {
-  const opts = body === undefined ? { method: 'GET' } : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  };
+  const headers = authHeaders();
+  let opts;
+  if (body === undefined) {
+    opts = { method: 'GET', headers };
+  } else {
+    opts = { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  }
   const res = await fetch(endpoint(path), opts);
   let data;
   try { data = await res.json(); } catch { data = { ok: false, error: 'HTTP ' + res.status }; }
+  if (res.status === 401) {
+    askToken();
+    throw new Error('需要 Token');
+  }
   if (!res.ok || data.ok === false) {
     throw new Error(data.error || ('HTTP ' + res.status));
   }
@@ -210,7 +232,12 @@ function getConfig() {
 
 async function refresh() {
   try {
-    const st = await (await fetch('/api/status')).json();
+    const res = await fetch('/api/status', { headers: authHeaders() });
+    if (res.status === 401) {
+      askToken();
+      return;
+    }
+    const st = await res.json();
     state.mode = st.mode || 'desktop';
     state.remoteConnected = !!(st.remote && st.remote.connected);
     state.remoteUrl = (st.remote && st.remote.url) || '';

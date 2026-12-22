@@ -39,8 +39,8 @@ func New(mgr *bot.Manager, mode, token string) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
-	mux.HandleFunc("/api/status", s.handleStatus)
-	mux.HandleFunc("/api/bots", s.handleBots)
+	mux.HandleFunc("/api/status", s.auth(s.handleStatus))
+	mux.HandleFunc("/api/bots", s.auth(s.handleBots))
 	mux.HandleFunc("/api/bots/add", s.auth(s.handleAdd))
 	mux.HandleFunc("/api/bots/bulk", s.auth(s.handleBulk))
 	mux.HandleFunc("/api/bots/remove", s.auth(s.handleRemove))
