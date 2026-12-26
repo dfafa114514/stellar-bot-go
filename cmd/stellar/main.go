@@ -23,7 +23,7 @@ import (
 func main() {
 	serverMode := flag.Bool("server", false, "以服务器控制器模式运行（Linux 低占用）")
 	listen := flag.String("listen", "", "监听地址（桌面默认 127.0.0.1:17890，控制器默认 :8080）")
-	token := flag.String("token", "", "API 访问 token（控制器模式必填；留空自动生成）")
+	token := flag.String("token", strings.TrimSpace(os.Getenv("STELLAR_TOKEN")), "API 访问 token（控制器模式必填；留空自动生成）")
 	noBrowser := flag.Bool("no-browser", false, "桌面模式不自动打开浏览器")
 	flag.Parse()
 
@@ -32,6 +32,9 @@ func main() {
 	if *serverMode {
 		mode = "server"
 		defListen = ":8080"
+		if p := strings.TrimSpace(os.Getenv("PORT")); p != "" {
+			defListen = ":" + p
+		}
 	}
 	addr := *listen
 	if strings.TrimSpace(addr) == "" {
